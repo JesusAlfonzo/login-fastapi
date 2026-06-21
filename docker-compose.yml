@@ -1,0 +1,55 @@
+services:
+  # Backend
+  backend:
+    build:
+      context: ./backend      # Busca el Dockerfile dentro de la carpeta backend
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./backend:/app        # Mapea solo el contenido de la carpeta backend
+    working_dir: /app
+    # Apunta a app.main:app porque main.py está dentro de la subcarpeta app/
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    environment:
+      - DATABASE_URL=mysql+aiomysql://admin:secret_pass@db:3306/mydb
+    depends_on:
+      db:
+        condition: service_healthy # Espera a que la BD esté completamente lista
+
+  # Database
+  db:
+    image: mysql:8.0
+    environment:
+      - MYSQL_USER=admin
+      - MYSQL_PASSWORD=secret_pass
+      - MYSQL_DATABASE=mydb
+      - MYSQL_ROOT_PASSWORD=root_secret_pass
+    volumes:
+      - db_data:/var/lib/mysql
+    ports:
+      - "3306:3306"
+    # Control de salud para avisarle al backend cuando ya puede conectarse
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uadmin", "-psecret_pass"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # Frontend
+  frontend:
+    build:
+      context: ./frontend     # Busca el Dockerfile.dev dentro de la carpeta frontend
+      dockerfile: Dockerfile.dev
+    ports:
+      - "5173:5173"
+    volumes:
+      - ./frontend:/app       # Mapea solo el contenido de la carpeta frontend
+      - /app/node_modules
+    environment:
+      - CHOKIDAR_USEPOLLING=true
+    depends_on:
+      - backend
+
+# Declaración global de volúmenes nombrados
+volumes:
+  db_data:
